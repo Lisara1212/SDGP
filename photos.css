@@ -118,3 +118,20 @@
 .faq summary { cursor: pointer; font-weight: 600; }
 .faq p { color: var(--muted); margin-top: 10px; }
 @media (max-width: 900px) { .split { grid-template-columns: 1fr; } .split img { aspect-ratio: 4 / 3; } .ph-feats--3, .stats { grid-template-columns: 1fr; } .ph-h2.left { text-align: center; } }
+
+/* mobile-safe picture layout */
+img { max-width: 100%; height: auto; }
+.ph-hero__img img, .split img, .look img { height: 100%; }
+@media (max-width: 900px) {
+  .ph-hero__img { max-width: 520px; margin-inline: auto; width: 100%; }
+  .ph-hero__img img { aspect-ratio: 4 / 5; height: auto; }
+  .look { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 10px; }
+  .look figure { aspect-ratio: 4 / 5; border-radius: 16px; }
+  .look .a, .look .d, .look .g { grid-column: span 2; aspect-ratio: 16 / 10; }
+  .look .b, .look .c, .look .e, .look .f { grid-row: auto; grid-column: auto; }
+  .split img { aspect-ratio: 4 / 5; max-height: 70vh; width: 100%; max-width: 520px; margin-inline: auto; }
+}
+@media (max-width: 520px) {
+  .look .a, .look .d, .look .g { aspect-ratio: 4 / 3; }
+  .proof-strip { flex-direction: column; gap: 6px; }
+}
