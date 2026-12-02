@@ -67,16 +67,16 @@
 
   function buildAccount(u) {
     var wrap = el('div', 'account'), btn = el('button', 'account__btn');
-    btn.type = 'button'; btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+    btn.type = 'button'; btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-label', 'Account menu for ' + u.name); btn.setAttribute('aria-expanded', 'false');
     btn.appendChild(el('span', 'account__av', initials(u))); btn.appendChild(el('span', 'account__name', first(u)));
     var menu = el('div', 'account__menu'); menu.hidden = true;
     var head = el('div', 'account__head'); head.appendChild(el('b', '', u.name)); head.appendChild(el('small', '', u.email)); menu.appendChild(head);
-    [['profile.html', 'Profile & details'], ['saved.html', 'My collection (' + countOf('aurablend_saved_v2', u) + ')'], ['machine.html', 'The machine']].forEach(function (x) { var a = el('a', '', x[1]); a.href = x[0]; menu.appendChild(a); });
-    var out = el('button', 'account__out', 'Log out'); out.type = 'button'; out.addEventListener('click', logout); menu.appendChild(out);
+    [['profile.html', 'Profile and details'], ['saved.html', 'My Shades (' + countOf('aurablend_saved_v2', u) + ')'], ['create.html', 'Open the studio'], ['machine.html', 'The machine']].forEach(function (x) { var a = el('a', '', x[1]); a.href = x[0]; menu.appendChild(a); });
+    var out = el('button', 'account__out', 'Sign out'); out.type = 'button'; out.addEventListener('click', logout); menu.appendChild(out);
     function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
     btn.addEventListener('click', function (e) { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
     d.addEventListener('click', function (e) { if (!wrap.contains(e.target)) close(); });
-    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); } });
     wrap.appendChild(btn); wrap.appendChild(menu); return wrap;
   }
 
@@ -84,7 +84,7 @@
     var u = user(), cta = d.querySelector('.header-cta');
     d.documentElement.classList.toggle('is-auth', !!u);
     if (u && cta) cta.replaceWith(buildAccount(u));
-    // guests: the header shows one button, "Log in" (see the markup); logged-in people get their name chip above
+    // guests: the header shows one button, "Sign in" (see the markup); logged-in people get their name chip above
     [].forEach.call(d.querySelectorAll('[data-guest]'), function (n) { n.hidden = !!u; });
     [].forEach.call(d.querySelectorAll('[data-user]'), function (n) { n.hidden = !u; });
     var gn = d.getElementById('guest-note'); if (gn) gn.hidden = !!u;

@@ -36,8 +36,9 @@
     }
     try { localStorage.setItem(SESSION, JSON.stringify({ name: u.name, email: u.email, ts: Date.now() })); sessionStorage.removeItem(SESSION); }
     catch (e) { say('Could not sign in: browser storage is blocked.', true); return; }
-    say('Welcome, ' + String(u.name).split(' ')[0] + '. Taking you to the studio...');
-    setTimeout(function () { w.location.href = 'create.html'; }, 700);
+    say('Welcome, ' + String(u.name).split(' ')[0] + '. Signing you in...');
+    var n = new URLSearchParams(location.search).get('next');
+    setTimeout(function () { w.location.href = n && /^[a-z0-9-]+\.html$/.test(n) ? n : 'create.html'; }, 700);
   }
 
   /* The sign-in pop-up must open straight from the click, or browsers block it. So the Google and

@@ -3,7 +3,7 @@
   'use strict';
   var A = window.AuraAuth, $ = function (s) { return document.querySelector(s); };
   var u = A && A.user();
-  if (!u) { window.location.replace('login.html'); return; }
+  if (!u) { window.location.replace('login.html?next=profile.html'); return; }
   function jr(k) { try { var v = JSON.parse(localStorage.getItem(k + '::' + u.id)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function render() {
     u = A.user();
@@ -13,6 +13,12 @@
     var m = u.machine && u.machine.requested;
     $('#pf-machine').textContent = m ? 'On the early list since ' + new Date(u.machine.ts).toLocaleDateString() : 'Not requested yet';
     $('#pf-machine-btn').hidden = !!m; $('#pf-name-input').value = u.name;
+    var rec = jr('aurablend_saved_v2').slice(0, 8), box = $('#pf-recent');
+    $('#pf-recent-wrap').hidden = !rec.length; box.innerHTML = '';
+    rec.forEach(function (s) {
+      var a = document.createElement('a'); a.style.setProperty('--c', s.hex); a.title = s.name; a.setAttribute('aria-label', 'Open ' + s.name + ' in the studio');
+      a.href = 'create.html?p=' + s.p + '&r=' + s.r + '&b=' + s.b + '&name=' + encodeURIComponent(s.name) + (s.f ? '&f=' + s.f : ''); box.appendChild(a);
+    });
   }
   function say(t, err) { var n = $('#pf-msg'); n.textContent = t; n.hidden = !t; n.className = 'notice' + (err ? ' notice--err' : ''); }
   $('#pf-name-form').addEventListener('submit', function (e) {

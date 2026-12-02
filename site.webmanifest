@@ -1,0 +1,21 @@
+{
+  "name": "AuraBlend",
+  "short_name": "AuraBlend",
+  "description": "Design a custom lipstick shade for your skin tone and outfit.",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#fbf6f8",
+  "theme_color": "#6e2457",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
