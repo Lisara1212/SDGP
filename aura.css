@@ -849,3 +849,29 @@ a.tile { text-decoration: none; color: inherit; }
 @media (max-width: 960px) { .js-motion .steps li::after { transform: scaleY(0); transform-origin: top; } .js-motion .steps li.in::after { transform: scaleY(1); } }
 .js-motion .hero__visual.rv:not(.in) { transform: translateY(20px) scale(.97); }
 @media (max-width: 640px) { .mixer__stage .lip3d__hint { display: none; } }
+
+/* =====================================================
+   Studio scan: zoom, move, tap-to-pick, camera flip
+   ===================================================== */
+.viewer img { transform-origin: 0 0; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+.viewer video.is-back { transform: none; }                 /* only the front camera is mirrored */
+.viewer.has-photo { touch-action: none; cursor: crosshair; }
+.viewer.has-photo.is-panning { cursor: grabbing; }
+.viewer__bar { position: absolute; z-index: 4; inset: 8px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }   /* photo / flip buttons top-left, zoom bottom-right */
+.viewer__bar > * { pointer-events: auto; }
+.viewer__bar [hidden] { display: none !important; }
+.vbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; min-width: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(20, 8, 20, .74); color: #fff; font: inherit; font-weight: 700; font-size: 12.5px; line-height: 1; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.vbtn:hover { background: rgba(20, 8, 20, .9); }
+.vbtn:focus-visible { outline: 2px solid #ffe7b8; outline-offset: 2px; }
+.vbtn .icon { width: 15px; height: 15px; }
+.vzoom { display: inline-flex; gap: 4px; align-self: flex-end; }
+.vzoom .vbtn { font-size: 17px; padding: 0 10px; }
+.vzoom .vbtn--val { font-size: 12px; min-width: 46px; }
+@media (pointer: coarse) { .vbtn { min-height: 42px; min-width: 42px; } }
+.zone__chip { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 999px; background: rgba(20, 8, 20, .8); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .02em; line-height: 1.3; text-shadow: none; white-space: nowrap; }
+.zone__chip[hidden] { display: none; }
+.zone__chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c, #888); border: 1px solid rgba(255, 255, 255, .8); }
+.zone__chip b { font-weight: 700; }
+.pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.pickrow[hidden] { display: none; }
+.pickrow .seg button { min-height: 36px; padding: 0 16px; }
