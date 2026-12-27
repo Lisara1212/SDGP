@@ -60,14 +60,31 @@
           <button type="button" data-mode="upload" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload</button>
         </div>
       </div>
-      <p class="panel__sub">Line up your face and outfit with the dashed boxes. Optional: you can skip straight to the mix.</p>
+      <p class="panel__sub">Line up your face and outfit with the dashed boxes, or tap the photo to move a box onto the colour you want. Optional: you can skip straight to the mix.</p>
       <div class="viewer" id="viewer">
         <video id="webcam" autoplay playsinline muted hidden></video>
         <img id="upload-preview" alt="Your uploaded photo" hidden>
         <div class="viewer__empty" id="viewer-empty"><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg><span id="viewer-empty-text">Upload a photo, or switch to the camera</span><button class="btn btn--sm" type="button" id="choose-btn"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Choose a photo</button></div>
         <div class="zone zone--skin">SKIN</div><div class="zone zone--outfit">OUTFIT</div>
+        <div class="viewer__bar" id="viewer-bar" hidden>
+          <button class="vbtn" type="button" id="change-btn" hidden><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload another photo</button>
+          <button class="vbtn" type="button" id="flip-btn" hidden aria-label="Switch to the back camera"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> <span id="flip-label">Back camera</span></button>
+          <div class="vzoom" id="zoom-ctl" role="group" aria-label="Zoom the photo" hidden>
+            <button class="vbtn" type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+            <button class="vbtn vbtn--val" type="button" id="zoom-reset" aria-label="Reset zoom">1&times;</button>
+            <button class="vbtn" type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          </div>
+        </div>
       </div>
       <canvas id="processCanvas" hidden></canvas>
+      <div class="pickrow" id="pickrow" hidden>
+        <span class="small muted" id="pick-label">Tap the photo to point at a colour:</span>
+        <div class="seg" role="group" aria-labelledby="pick-label">
+          <button type="button" data-pick="skin" aria-pressed="true">Skin</button>
+          <button type="button" data-pick="outfit" aria-pressed="false">Outfit</button>
+        </div>
+      </div>
+      <p class="small muted" id="zoom-hint" hidden style="margin-top:8px">Pinch or use + and &minus; to zoom, and drag to move the photo.</p>
       <p class="small muted" id="cam-hint" hidden style="margin-top:12px">The camera stays on this device. Nothing is uploaded.</p>
       <div id="upload-row" hidden><input type="file" id="file-input" accept="image/*" aria-label="Upload a photo" hidden></div>
       <div class="actions"><button class="btn btn--block" type="button" id="scan-btn"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg> Scan and suggest a mix</button></div>
