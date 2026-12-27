@@ -333,9 +333,44 @@
     var video = $('#webcam'), img = $('#upload-preview'), empty = $('#viewer-empty'), viewer = $('#viewer');
     var notice = $('#scan-notice'), emptyText = $('#viewer-empty-text'), chooseBtn = $('#choose-btn');
     var stream = null, mode = 'upload', hasImage = false, objUrl = null;
+    var facing = 'user', camMirror = true;                      // 'user' = front camera, 'environment' = back camera
+    var barEl = $('#viewer-bar'), changeBtn = $('#change-btn'), flipBtn = $('#flip-btn'), flipLabel = $('#flip-label');
+    var zoomCtl = $('#zoom-ctl'), zoomReset = $('#zoom-reset'), pickRow = $('#pickrow'), zoomHint = $('#zoom-hint');
+    var skinZone = $('.zone--skin'), outfitZone = $('.zone--outfit');
+    var ZONE_DEFAULT = { skin: { x: 0.4, y: 0.3, w: 0.2, h: 0.22 }, outfit: { x: 0.2, y: 0.7, w: 0.3, h: 0.2 } };
+    var zones = { skin: Object.assign({}, ZONE_DEFAULT.skin), outfit: Object.assign({}, ZONE_DEFAULT.outfit) };
+    var pickTarget = 'skin', view = { z: 1, x: 0, y: 0 }, MAX_ZOOM = 6;
     function say(msg, kind) { notice.textContent = msg; notice.hidden = !msg; notice.className = 'notice' + (kind === 'err' ? ' notice--err' : kind === 'ok' ? ' notice--ok' : ''); }
     function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
     function freeUrl() { if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; } }
+    function photoActive() { return mode === 'upload' && hasImage && !img.hidden; }
+    // show only the controls that make sense for the current source
+    function syncUI() {
+      var photo = photoActive(), cam = mode === 'cam' && hasImage;
+      barEl.hidden = !(photo || cam);
+      changeBtn.hidden = !photo; flipBtn.hidden = !cam; zoomCtl.hidden = !photo;
+      pickRow.hidden = !photo; zoomHint.hidden = !photo;
+      viewer.classList.toggle('has-photo', photo);
+      if (typeof chips !== 'undefined') ['skin', 'outfit'].forEach(function (k) { chips[k].hidden = !photo || !chips[k].lastChild.textContent; });   // colour tags belong to the photo only
+    }
+    function applyZones() {
+      [['skin', skinZone], ['outfit', outfitZone]].forEach(function (p) {
+        var z = zones[p[0]], el = p[1];
+        el.style.left = (z.x * 100) + '%'; el.style.top = (z.y * 100) + '%'; el.style.width = (z.w * 100) + '%'; el.style.height = (z.h * 100) + '%';
+      });
+    }
+    function startCam() {
+      stopCam(); video.hidden = true; empty.hidden = false; hasImage = false; syncUI();
+      emptyText.textContent = 'Starting the camera...';
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { emptyText.textContent = 'Camera not available'; say('This browser cannot open the camera. Use Upload instead.', 'err'); return; }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } } }).then(function (s) {
+        if (mode !== 'cam') { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // person switched away while waiting
+        var st = (s.getVideoTracks()[0] && s.getVideoTracks()[0].getSettings && s.getVideoTracks()[0].getSettings()) || {};
+        camMirror = st.facingMode ? st.facingMode === 'user' : facing === 'user';             // only the front camera is shown mirrored
+        video.classList.toggle('is-back', !camMirror);
+        stream = s; video.srcObject = s; video.hidden = false; empty.hidden = true; hasImage = true; syncUI();
+      }).catch(function () { emptyText.textContent = 'Camera blocked'; say('Camera is blocked or not found. Allow camera access in your browser (it needs a secure https page), or use Upload.', 'err'); });
+    }
     function setMode(m) {
       mode = m; hasImage = false; say('');
       $$('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === m)); });
@@ -343,17 +378,19 @@
       $('#cam-hint').hidden = m !== 'cam';
       chooseBtn.hidden = m !== 'upload';
       emptyText.textContent = m === 'cam' ? 'Starting the camera...' : 'Upload a photo, or switch to the camera';
-      stopCam();
-      if (m === 'cam') {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { emptyText.textContent = 'Camera not available'; say('This browser cannot open the camera. Use Upload instead.', 'err'); return; }
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).then(function (s) {
-          if (mode !== 'cam') { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // person switched away while waiting
-          stream = s; video.srcObject = s; video.hidden = false; empty.hidden = true; hasImage = true;
-        }).catch(function () { emptyText.textContent = 'Camera blocked'; say('Camera is blocked or not found. Allow camera access in your browser, or use Upload.', 'err'); });
-      } else if (img.getAttribute('src') && objUrl) {
-        img.hidden = false; empty.hidden = true; hasImage = true;            // keep the last uploaded photo when switching back
+      stopCam(); syncUI();
+      if (m === 'cam') { startCam(); }
+      else if (img.getAttribute('src') && objUrl) {
+        img.hidden = false; empty.hidden = true; hasImage = true; syncUI(); scheduleRefresh();   // keep the last uploaded photo when switching back
       }
     }
+    flipBtn.addEventListener('click', function () {
+      facing = facing === 'user' ? 'environment' : 'user';
+      flipLabel.textContent = facing === 'user' ? 'Back camera' : 'Front camera';
+      flipBtn.setAttribute('aria-label', facing === 'user' ? 'Switch to the back camera' : 'Switch to the front camera');
+      startCam();
+    });
+    changeBtn.addEventListener('click', function () { $('#file-input').click(); });
     $$('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); }); });
     $('#file-input').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
@@ -362,8 +399,12 @@
       if (!/^image\//.test(f.type)) { say('Please choose an image file (JPG or PNG).', 'err'); return; }
       if (mode !== 'upload') setMode('upload');
       freeUrl(); hasImage = false;
-      img.onload = function () { img.hidden = false; empty.hidden = true; hasImage = true; say('Photo loaded. Line up your face and outfit with the dashed boxes, then scan.'); };
-      img.onerror = function () { img.hidden = true; empty.hidden = false; hasImage = false; say('Could not open that photo. Try a JPG or PNG.', 'err'); };
+      img.onload = function () {
+        resetView(); zones = { skin: Object.assign({}, ZONE_DEFAULT.skin), outfit: Object.assign({}, ZONE_DEFAULT.outfit) }; applyZones();
+        img.hidden = false; empty.hidden = true; hasImage = true; syncUI(); scheduleRefresh();
+        say('Photo loaded. Pinch to zoom, then tap the photo to move the SKIN or OUTFIT box onto the colour you want. Then scan.');
+      };
+      img.onerror = function () { img.hidden = true; empty.hidden = false; hasImage = false; syncUI(); say('Could not open that photo. Try a JPG or PNG.', 'err'); };
       objUrl = URL.createObjectURL(f); img.src = objUrl;
     });
     chooseBtn.addEventListener('click', function () { $('#file-input').click(); });
@@ -375,6 +416,132 @@
       var dt = new DataTransfer(); dt.items.add(f); var fi = $('#file-input'); fi.files = dt.files; fi.dispatchEvent(new Event('change'));
     });
 
+    /* ----- zoom, pan and tap-to-pick on the uploaded photo ----- */
+    function clampView() {
+      var vw = viewer.clientWidth, vh = viewer.clientHeight;
+      view.z = Math.min(MAX_ZOOM, Math.max(1, view.z));
+      view.x = Math.min(0, Math.max(vw - vw * view.z, view.x));
+      view.y = Math.min(0, Math.max(vh - vh * view.z, view.y));
+    }
+    function applyView() {
+      clampView();
+      img.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+      zoomReset.textContent = (Math.round(view.z * 10) / 10) + '\u00d7';
+      scheduleRefresh();
+    }
+    function resetView() { view = { z: 1, x: 0, y: 0 }; applyView(); }
+    function zoomAt(clientX, clientY, factor) {
+      var r = viewer.getBoundingClientRect(), px = clientX - r.left, py = clientY - r.top;
+      var nz = Math.min(MAX_ZOOM, Math.max(1, view.z * factor)), k = nz / view.z;
+      view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.z = nz; applyView();
+    }
+    function zoomCentre(factor) { var r = viewer.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor); }
+    $('#zoom-in').addEventListener('click', function () { zoomCentre(1.4); });
+    $('#zoom-out').addEventListener('click', function () { zoomCentre(1 / 1.4); });
+    zoomReset.addEventListener('click', resetView);
+    viewer.addEventListener('wheel', function (e) {                 // trackpad pinch (or Ctrl + wheel) zooms; plain scrolling still scrolls the page
+      if (!photoActive() || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    }, { passive: false });
+
+    var ptrs = {}, gesture = null;
+    function ptrList() { return Object.keys(ptrs).map(function (k) { return ptrs[k]; }); }
+    function startGesture() {
+      var l = ptrList(), r = viewer.getBoundingClientRect();
+      if (l.length === 1) gesture = { type: 'pan', sx: l[0].x, sy: l[0].y, ox: view.x, oy: view.y, t: Date.now(), moved: false };
+      else if (l.length >= 2) {
+        var mx = (l[0].x + l[1].x) / 2 - r.left, my = (l[0].y + l[1].y) / 2 - r.top;
+        gesture = { type: 'pinch', d0: Math.max(1, Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y)), z0: view.z, mx: mx, my: my, ox: view.x, oy: view.y, moved: true };
+      } else gesture = null;
+    }
+    viewer.addEventListener('pointerdown', function (e) {
+      if (!photoActive() || (e.target.closest && e.target.closest('button'))) return;
+      try { viewer.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      startGesture();
+    });
+    viewer.addEventListener('pointermove', function (e) {
+      if (!ptrs[e.pointerId] || !gesture) return;
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var l = ptrList(), r = viewer.getBoundingClientRect();
+      if (gesture.type === 'pan' && l.length === 1) {
+        var dx = l[0].x - gesture.sx, dy = l[0].y - gesture.sy;
+        if (!gesture.moved && Math.hypot(dx, dy) > 6) { gesture.moved = true; viewer.classList.add('is-panning'); }
+        if (gesture.moved) { view.x = gesture.ox + dx; view.y = gesture.oy + dy; applyView(); }
+      } else if (gesture.type === 'pinch' && l.length >= 2) {
+        var d = Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y), nz = Math.min(MAX_ZOOM, Math.max(1, gesture.z0 * d / gesture.d0)), k = nz / gesture.z0;
+        var mx = (l[0].x + l[1].x) / 2 - r.left, my = (l[0].y + l[1].y) / 2 - r.top;
+        view.z = nz; view.x = mx - (gesture.mx - gesture.ox) * k; view.y = my - (gesture.my - gesture.oy) * k; applyView();
+      }
+    });
+    function endPointer(e) {
+      if (!ptrs[e.pointerId]) return;
+      var wasTap = gesture && gesture.type === 'pan' && !gesture.moved && e.type === 'pointerup' && Date.now() - gesture.t < 600;
+      delete ptrs[e.pointerId];
+      viewer.classList.remove('is-panning');
+      if (wasTap) { gesture = null; pickAt(e.clientX, e.clientY); return; }
+      startGesture();
+      if (gesture && gesture.type === 'pan') gesture.moved = true;    // lifting one finger after a pinch must not count as a tap
+    }
+    viewer.addEventListener('pointerup', endPointer);
+    viewer.addEventListener('pointercancel', endPointer);
+
+    // move the chosen dashed box onto the tapped spot, then read the colour under it
+    function pickAt(clientX, clientY) {
+      var r = viewer.getBoundingClientRect(), fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height, z = zones[pickTarget];
+      z.x = Math.min(1 - z.w, Math.max(0, fx - z.w / 2)); z.y = Math.min(1 - z.h, Math.max(0, fy - z.h / 2));
+      applyZones(); refreshColours();
+      say('Picked the ' + pickTarget + ' colour. Tap again to move it, or scan when you are happy.', 'ok');
+    }
+    $$('[data-pick]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        pickTarget = b.getAttribute('data-pick');
+        $$('[data-pick]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      });
+    });
+
+    // a small colour tag inside each box shows exactly which colour is being read
+    var chips = {};
+    [['skin', skinZone], ['outfit', outfitZone]].forEach(function (p) {
+      var c = document.createElement('span'); c.className = 'zone__chip'; c.hidden = true; c.innerHTML = '<i></i><b></b>'; p[1].appendChild(c); chips[p[0]] = c;
+    });
+    function readBoxes(ctx) {
+      var cw = ctx.canvas.width, ch = ctx.canvas.height;
+      return {
+        skin: avg(ctx, cw, ch, zones.skin.x, zones.skin.y, zones.skin.w, zones.skin.h),
+        outfit: avg(ctx, cw, ch, zones.outfit.x, zones.outfit.y, zones.outfit.w, zones.outfit.h)
+      };
+    }
+    function showColours(c) {
+      ['skin', 'outfit'].forEach(function (k) {
+        var hex = toHex(c[k]);
+        chips[k].hidden = false; chips[k].style.setProperty('--c', hex); chips[k].lastChild.textContent = hex;
+        $('#' + k + '-swatch').style.setProperty('--c', hex); $('#' + k + '-hex').textContent = hex;
+      });
+    }
+    var refreshTimer = 0;
+    function refreshColours() {
+      refreshTimer = 0;
+      if (!photoActive() || !img.naturalWidth) return;
+      try { showColours(readBoxes(captureImage())); } catch (err) { /* ignore a failed read, the scan button reports it */ }
+    }
+    function scheduleRefresh() { if (!refreshTimer) refreshTimer = window.requestAnimationFrame ? requestAnimationFrame(refreshColours) : setTimeout(refreshColours, 30); }
+    window.addEventListener('resize', function () { if (photoActive()) applyView(); });
+
+    // Draw the photo exactly as the viewer shows it (cover crop + the zoom and move the person chose),
+    // so the dashed boxes and the sampled pixels are the same place.
+    function captureImage() {
+      var vw = viewer.clientWidth || 400, vh = viewer.clientHeight || 300, w = img.naturalWidth, h = img.naturalHeight;
+      var k = Math.max(vw / w, vh / h), ox = (vw - w * k) / 2, oy = (vh - h * k) / 2;
+      var c = $('#processCanvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+      c.width = 480; c.height = Math.max(2, Math.round(480 * vh / vw));
+      ctx.setTransform(c.width / vw, 0, 0, c.height / vh, 0, 0);
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, vw, vh);
+      ctx.translate(view.x, view.y); ctx.scale(view.z, view.z); ctx.translate(ox, oy); ctx.scale(k, k);
+      ctx.drawImage(img, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      return ctx;
+    }
     // Copy exactly what the viewer shows (object-fit: cover crop, and the mirror flip for the camera)
     // onto a canvas, so the dashed boxes and the sampled pixels are the same place.
     function capture(src, mirrored) {
@@ -427,9 +594,9 @@
       if (!hasImage || (mode === 'cam' && !video.videoWidth)) { say('No picture yet. Turn on the camera or upload a photo first.', 'err'); return; }
       var skin, outfit, ctx;
       try {
-        ctx = capture(src, mode === 'cam');
-        var cw = ctx.canvas.width, ch = ctx.canvas.height;
-        skin = avg(ctx, cw, ch, 0.4, 0.3, 0.2, 0.22); outfit = avg(ctx, cw, ch, 0.2, 0.7, 0.3, 0.2);
+        ctx = mode === 'cam' ? capture(src, camMirror) : captureImage();
+        var boxes = readBoxes(ctx);
+        skin = boxes.skin; outfit = boxes.outfit;
       } catch (err) { say('Could not read that image. Try another photo.', 'err'); return; }
       scanBtn.disabled = true;
       viewer.classList.remove('scanning'); void viewer.offsetWidth; viewer.classList.add('scanning');
@@ -447,6 +614,7 @@
       }, 600);
     });
     window.addEventListener('pagehide', stopCam);
+    applyZones();
     setMode('upload');   // camera starts only when the person asks for it
   }
 
