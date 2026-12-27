@@ -56,16 +56,16 @@
       <div class="row-between">
         <h2 id="scan-title" class="step-label"><b>1</b> Scan</h2>
         <div class="seg" role="group" aria-label="Image source">
-          <button type="button" data-mode="cam" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> Camera</button>
-          <button type="button" data-mode="upload" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload</button>
+          <button type="button" data-mode="cam" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> Camera</button>
+          <button type="button" data-mode="upload" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload</button>
         </div>
       </div>
-      <p class="panel__sub">Line up your face and outfit with the dashed boxes, or tap the photo to move a box onto the colour you want. Optional: you can skip straight to the mix.</p>
+      <p class="panel__sub">The camera finds your face and places both boxes. Drag a box to read any other spot. Optional: you can skip straight to the mix.</p>
       <div class="viewer" id="viewer">
         <video id="webcam" autoplay playsinline muted hidden></video>
         <img id="upload-preview" alt="Your uploaded photo" hidden>
         <div class="viewer__empty" id="viewer-empty"><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg><span id="viewer-empty-text">Upload a photo, or switch to the camera</span><button class="btn btn--sm" type="button" id="choose-btn"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Choose a photo</button></div>
-        <div class="zone zone--skin">SKIN</div><div class="zone zone--outfit">OUTFIT</div>
+        <div class="zone zone--skin" tabindex="0" role="button" aria-label="Skin spot. Drag or use arrow keys to move.">SKIN</div><div class="zone zone--outfit" tabindex="0" role="button" aria-label="Outfit spot. Drag or use arrow keys to move.">OUTFIT</div>
         <div class="viewer__bar" id="viewer-bar" hidden>
           <button class="vbtn" type="button" id="change-btn" hidden><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload another photo</button>
           <button class="vbtn" type="button" id="flip-btn" hidden aria-label="Switch to the back camera"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> <span id="flip-label">Back camera</span></button>
@@ -87,7 +87,7 @@
       <p class="small muted" id="zoom-hint" hidden style="margin-top:8px">Pinch or use + and &minus; to zoom, and drag to move the photo.</p>
       <p class="small muted" id="cam-hint" hidden style="margin-top:12px">The camera stays on this device. Nothing is uploaded.</p>
       <div id="upload-row" hidden><input type="file" id="file-input" accept="image/*" aria-label="Upload a photo" hidden></div>
-      <div class="actions"><button class="btn btn--block" type="button" id="scan-btn"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg> Scan and suggest a mix</button></div>
+      <div class="actions"><button class="btn btn--ghost btn--sm" type="button" id="auto-btn" hidden>Place boxes automatically</button><button class="btn btn--block" type="button" id="scan-btn"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg> Scan and suggest a mix</button></div>
       <div class="swatches" aria-live="polite">
         <div class="swatch" id="skin-swatch"><i></i><div><small>Skin colour</small><b id="skin-hex">Not scanned</b></div></div>
         <div class="swatch" id="outfit-swatch"><i></i><div><small>Outfit colour</small><b id="outfit-hex">Not scanned</b></div></div>
@@ -98,7 +98,7 @@
         <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Turn off beauty filters so the colours are true.</li>
         <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Your cheek or forehead should fill the SKIN box.</li>
       </ul>
-      <p class="tiny muted" style="margin-top:14px">This is a colour estimate from two fixed boxes, not face detection.</p>
+      <p class="tiny muted" style="margin-top:14px">No filter is applied to the picture. Your camera and room light can still shift colours.</p>
     </section>
 
     <section class="card panel" id="studio" aria-labelledby="mix-title">
