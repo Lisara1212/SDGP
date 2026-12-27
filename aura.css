@@ -875,3 +875,15 @@ a.tile { text-decoration: none; color: inherit; }
 .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .pickrow[hidden] { display: none; }
 .pickrow .seg button { min-height: 36px; padding: 0 16px; }
+
+/* Studio scanner: draggable spots, camera first on small screens */
+.zone { pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.zone:active { cursor: grabbing; }
+.zone:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#auto-btn { margin-bottom: 10px; }
+#auto-btn[hidden] { display: none; }
+@media (max-width: 960px) {
+  body[data-page="create"] .studio > .stack { display: contents; }
+  body[data-page="create"] .studio > .stack > :first-child { order: -2; }
+}
+.zone .zone__chip { top: auto; bottom: calc(100% + 4px); }
