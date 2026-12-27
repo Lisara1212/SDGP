@@ -1,4 +1,4 @@
-/* =====================================================
+ /* =====================================================
    AuraBlend - app.js
    Shared logic for every page (vanilla JS, no libraries).
    Pages are chosen with <body data-page="...">.
@@ -337,7 +337,7 @@
     var barEl = $('#viewer-bar'), changeBtn = $('#change-btn'), flipBtn = $('#flip-btn'), flipLabel = $('#flip-label');
     var zoomCtl = $('#zoom-ctl'), zoomReset = $('#zoom-reset'), pickRow = $('#pickrow'), zoomHint = $('#zoom-hint');
     var skinZone = $('.zone--skin'), outfitZone = $('.zone--outfit');
-    var ZONE_DEFAULT = { skin: { x: 0.4, y: 0.3, w: 0.2, h: 0.22 }, outfit: { x: 0.2, y: 0.7, w: 0.3, h: 0.2 } };
+    var ZONE_DEFAULT = { skin: { x: 0.43, y: 0.34, w: 0.14, h: 0.16 }, outfit: { x: 0.41, y: 0.76, w: 0.18, h: 0.16 } };
     var zones = { skin: Object.assign({}, ZONE_DEFAULT.skin), outfit: Object.assign({}, ZONE_DEFAULT.outfit) };
     var pickTarget = 'skin', view = { z: 1, x: 0, y: 0 }, MAX_ZOOM = 6;
     function say(msg, kind) { notice.textContent = msg; notice.hidden = !msg; notice.className = 'notice' + (kind === 'err' ? ' notice--err' : kind === 'ok' ? ' notice--ok' : ''); }
@@ -351,7 +351,7 @@
       changeBtn.hidden = !photo; flipBtn.hidden = !cam; zoomCtl.hidden = !photo;
       pickRow.hidden = !photo; zoomHint.hidden = !photo;
       viewer.classList.toggle('has-photo', photo);
-      if (typeof chips !== 'undefined') ['skin', 'outfit'].forEach(function (k) { chips[k].hidden = !photo || !chips[k].lastChild.textContent; });   // colour tags belong to the photo only
+      if (typeof chips !== 'undefined') ['skin', 'outfit'].forEach(function (k) { chips[k].hidden = !(photo || cam) || !chips[k].lastChild.textContent; });   // colour tags belong to the photo only
     }
     function applyZones() {
       [['skin', skinZone], ['outfit', outfitZone]].forEach(function (p) {
@@ -363,12 +363,12 @@
       stopCam(); video.hidden = true; empty.hidden = false; hasImage = false; syncUI();
       emptyText.textContent = 'Starting the camera...';
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { emptyText.textContent = 'Camera not available'; say('This browser cannot open the camera. Use Upload instead.', 'err'); return; }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } } }).then(function (s) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(function (s) {
         if (mode !== 'cam') { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // person switched away while waiting
         var st = (s.getVideoTracks()[0] && s.getVideoTracks()[0].getSettings && s.getVideoTracks()[0].getSettings()) || {};
         camMirror = st.facingMode ? st.facingMode === 'user' : facing === 'user';             // only the front camera is shown mirrored
         video.classList.toggle('is-back', !camMirror);
-        stream = s; video.srcObject = s; video.hidden = false; empty.hidden = true; hasImage = true; syncUI();
+        stream = s; video.srcObject = s; video.hidden = false; empty.hidden = true; hasImage = true; syncUI(); video.play().catch(function () {}); loadDetector();
       }).catch(function () { emptyText.textContent = 'Camera blocked'; say('Camera is blocked or not found. Allow camera access in your browser (it needs a secure https page), or use Upload.', 'err'); });
     }
     function setMode(m) {
@@ -455,7 +455,9 @@
       } else gesture = null;
     }
     viewer.addEventListener('pointerdown', function (e) {
-      if (!photoActive() || (e.target.closest && e.target.closest('button'))) return;
+      if (e.target.closest && e.target.closest('button, .zone')) return;
+      if (mode === 'cam') { if (hasImage) pickAt(e.clientX, e.clientY); return; }
+      if (!photoActive()) return;
       try { viewer.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
       ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
       startGesture();
@@ -490,7 +492,7 @@
     function pickAt(clientX, clientY) {
       var r = viewer.getBoundingClientRect(), fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height, z = zones[pickTarget];
       z.x = Math.min(1 - z.w, Math.max(0, fx - z.w / 2)); z.y = Math.min(1 - z.h, Math.max(0, fy - z.h / 2));
-      applyZones(); refreshColours();
+      locked[pickTarget] = true; autoBtn.hidden = mode !== 'cam'; applyZones(); refreshColours();
       say('Picked the ' + pickTarget + ' colour. Tap again to move it, or scan when you are happy.', 'ok');
     }
     $$('[data-pick]').forEach(function (b) {
@@ -522,8 +524,9 @@
     var refreshTimer = 0;
     function refreshColours() {
       refreshTimer = 0;
-      if (!photoActive() || !img.naturalWidth) return;
-      try { showColours(readBoxes(captureImage())); } catch (err) { /* ignore a failed read, the scan button reports it */ }
+      var cam = mode === 'cam' && hasImage && video.videoWidth;
+      if (!cam && (!photoActive() || !img.naturalWidth)) return;
+      try { showColours(readBoxes(cam ? capture(video, camMirror) : captureImage())); } catch (err) { /* ignore a failed read, the scan button reports it */ }
     }
     function scheduleRefresh() { if (!refreshTimer) refreshTimer = window.requestAnimationFrame ? requestAnimationFrame(refreshColours) : setTimeout(refreshColours, 30); }
     window.addEventListener('resize', function () { if (photoActive()) applyView(); });
@@ -560,7 +563,7 @@
       var d = ctx.getImageData(Math.round(cw * cx), Math.round(ch * cy), Math.max(2, Math.round(cw * w)), Math.max(2, Math.round(ch * h))).data, px = [];
       for (var i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2], d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114]);
       px.sort(function (a, b) { return a[3] - b[3]; });
-      var keep = px.slice(Math.floor(px.length * 0.2), Math.ceil(px.length * 0.85)), t = [0, 0, 0];
+      var keep = px.slice(Math.floor(px.length * 0.1), Math.ceil(px.length * 0.9)), t = [0, 0, 0];
       if (!keep.length) keep = px;
       keep.forEach(function (p) { t[0] += p[0]; t[1] += p[1]; t[2] += p[2]; });
       return t.map(function (v) { return v / keep.length; });
@@ -586,6 +589,63 @@
       if (chroma >= 25) { if (hue >= 170 && hue < 300) base[1] += 8; else if (hue >= 345 || hue < 70) base[0] += 8; }
       var s = (base[0] + base[1] + base[2]) || 1;
       return { p: clamp(Math.round(base[0] / s * total), 0, 100), r: clamp(Math.round(base[1] / s * total), 0, 100), b: clamp(Math.round(base[2] / s * total), 0, 100) };
+    }
+
+    /* ----- drag the SKIN and OUTFIT boxes (camera or photo) ----- */
+    var locked = { skin: false, outfit: false }, autoBtn = $('#auto-btn'), detector = null, detectorAsked = false;
+    function moveZone(k, x, y) {
+      var z = zones[k];
+      z.x = clamp(x, 0, 1 - z.w); z.y = clamp(y, 0, 1 - z.h);
+      applyZones(); scheduleRefresh();
+    }
+    function hold(k) { locked[k] = true; autoBtn.hidden = mode !== 'cam'; }
+    [['skin', skinZone], ['outfit', outfitZone]].forEach(function (p) {
+      var k = p[0], node = p[1], drag = null;
+      node.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        node.setPointerCapture(e.pointerId);
+        drag = { x: e.clientX, y: e.clientY, zx: zones[k].x, zy: zones[k].y };
+        hold(k);
+      });
+      node.addEventListener('pointermove', function (e) {
+        if (drag) moveZone(k, drag.zx + (e.clientX - drag.x) / viewer.clientWidth, drag.zy + (e.clientY - drag.y) / viewer.clientHeight);
+      });
+      ['pointerup', 'pointercancel'].forEach(function (n) { node.addEventListener(n, function () { drag = null; }); });
+      node.addEventListener('keydown', function (e) {
+        var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!d) return;
+        e.preventDefault(); hold(k); moveZone(k, zones[k].x + d[0] * 0.02, zones[k].y + d[1] * 0.02);
+      });
+    });
+    autoBtn.addEventListener('click', function () { locked.skin = locked.outfit = false; autoBtn.hidden = true; });
+
+    /* ----- face detection: puts SKIN on a cheek and OUTFIT below the chin ----- */
+    function loadDetector() {
+      if (detectorAsked) return;
+      detectorAsked = true;
+      var base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+      import(base + '/vision_bundle.mjs').then(function (v) {
+        return v.FilesetResolver.forVisionTasks(base + '/wasm').then(function (files) {
+          return v.FaceDetector.createFromOptions(files, { runningMode: 'VIDEO', baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite' } });
+        });
+      }).then(function (d) { detector = d; }).catch(function () { say('Automatic face finding is not available. Drag the boxes onto your skin and outfit.'); });
+    }
+    function autoPlace() {
+      if (!detector || !video.videoWidth || (locked.skin && locked.outfit)) return;
+      var found;
+      try { found = detector.detectForVideo(video, performance.now()).detections[0]; } catch (e) { return; }
+      if (!found) return;
+      var f = found.boundingBox, vw = viewer.clientWidth, vh = viewer.clientHeight;
+      var s = Math.max(vw / video.videoWidth, vh / video.videoHeight);
+      var ox = (vw - video.videoWidth * s) / 2, oy = (vh - video.videoHeight * s) / 2;
+      function put(k, px, py) {
+        if (locked[k]) return;
+        var x = (ox + px * s) / vw;
+        if (camMirror) x = 1 - x;
+        moveZone(k, x - zones[k].w / 2, (oy + py * s) / vh - zones[k].h / 2);
+      }
+      put('skin', f.originX + f.width * 0.27, f.originY + f.height * 0.62);
+      put('outfit', f.originX + f.width * 0.5, f.originY + f.height * 1.75);
     }
 
     var scanBtn = $('#scan-btn');
@@ -614,8 +674,10 @@
       }, 600);
     });
     window.addEventListener('pagehide', stopCam);
+    window.addEventListener('pageshow', function (e) { if (e.persisted && mode === 'cam') startCam(); });
     applyZones();
-    setMode('upload');   // camera starts only when the person asks for it
+    setMode('cam');   // the camera opens as soon as the page loads
+    setInterval(function () { if (mode === 'cam' && !document.hidden) { autoPlace(); refreshColours(); } }, 250);
   }
 
   /* ---------- Ideas ---------- */
