@@ -1,4 +1,4 @@
- /* =====================================================
+/* =====================================================
    AuraBlend - app.js
    Shared logic for every page (vanilla JS, no libraries).
    Pages are chosen with <body data-page="...">.
@@ -344,13 +344,14 @@
     function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
     function freeUrl() { if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; } }
     function photoActive() { return mode === 'upload' && hasImage && !img.hidden; }
+    function viewActive() { return photoActive() || (mode === 'cam' && hasImage); }
     // show only the controls that make sense for the current source
     function syncUI() {
       var photo = photoActive(), cam = mode === 'cam' && hasImage;
       barEl.hidden = !(photo || cam);
-      changeBtn.hidden = !photo; flipBtn.hidden = !cam; zoomCtl.hidden = !photo;
-      pickRow.hidden = !photo; zoomHint.hidden = !photo;
-      viewer.classList.toggle('has-photo', photo);
+      changeBtn.hidden = !photo; flipBtn.hidden = !cam; zoomCtl.hidden = !(photo || cam);
+      pickRow.hidden = !(photo || cam); zoomHint.hidden = !(photo || cam);
+      viewer.classList.toggle('has-photo', photo || cam);
       if (typeof chips !== 'undefined') ['skin', 'outfit'].forEach(function (k) { chips[k].hidden = !(photo || cam) || !chips[k].lastChild.textContent; });   // colour tags belong to the photo only
     }
     function applyZones() {
@@ -360,7 +361,7 @@
       });
     }
     function startCam() {
-      stopCam(); video.hidden = true; empty.hidden = false; hasImage = false; syncUI();
+      stopCam(); video.hidden = true; empty.hidden = false; hasImage = false; resetView(); unlock(); syncUI();
       emptyText.textContent = 'Starting the camera...';
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { emptyText.textContent = 'Camera not available'; say('This browser cannot open the camera. Use Upload instead.', 'err'); return; }
       navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(function (s) {
@@ -378,7 +379,7 @@
       $('#cam-hint').hidden = m !== 'cam';
       chooseBtn.hidden = m !== 'upload';
       emptyText.textContent = m === 'cam' ? 'Starting the camera...' : 'Upload a photo, or switch to the camera';
-      stopCam(); syncUI();
+      stopCam(); resetView(); syncUI();
       if (m === 'cam') { startCam(); }
       else if (img.getAttribute('src') && objUrl) {
         img.hidden = false; empty.hidden = true; hasImage = true; syncUI(); scheduleRefresh();   // keep the last uploaded photo when switching back
@@ -423,9 +424,19 @@
       view.x = Math.min(0, Math.max(vw - vw * view.z, view.x));
       view.y = Math.min(0, Math.max(vh - vh * view.z, view.y));
     }
+    var shown = { z: 1, x: 0, y: 0 };
     function applyView() {
       clampView();
-      img.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+      var vw = viewer.clientWidth, vh = viewer.clientHeight, move = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+      img.style.transform = move;
+      video.style.transformOrigin = '0 0';
+      video.style.transform = move + (camMirror ? ' translate(' + vw + 'px,0) scale(-1,1)' : '');
+      if (vw && vh && viewActive()) ['skin', 'outfit'].forEach(function (k) {
+        var z = zones[k], cx = ((z.x + z.w / 2) * vw - shown.x) / shown.z * view.z + view.x, cy = ((z.y + z.h / 2) * vh - shown.y) / shown.z * view.z + view.y;
+        z.x = clamp(cx / vw - z.w / 2, 0, 1 - z.w); z.y = clamp(cy / vh - z.h / 2, 0, 1 - z.h);
+      });
+      shown = { z: view.z, x: view.x, y: view.y };
+      applyZones();
       zoomReset.textContent = (Math.round(view.z * 10) / 10) + '\u00d7';
       scheduleRefresh();
     }
@@ -440,7 +451,7 @@
     $('#zoom-out').addEventListener('click', function () { zoomCentre(1 / 1.4); });
     zoomReset.addEventListener('click', resetView);
     viewer.addEventListener('wheel', function (e) {                 // trackpad pinch (or Ctrl + wheel) zooms; plain scrolling still scrolls the page
-      if (!photoActive() || !(e.ctrlKey || e.metaKey)) return;
+      if (!viewActive() || !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15);
     }, { passive: false });
 
@@ -456,8 +467,7 @@
     }
     viewer.addEventListener('pointerdown', function (e) {
       if (e.target.closest && e.target.closest('button, .zone')) return;
-      if (mode === 'cam') { if (hasImage) pickAt(e.clientX, e.clientY); return; }
-      if (!photoActive()) return;
+      if (!viewActive()) return;
       try { viewer.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
       ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
       startGesture();
@@ -521,15 +531,24 @@
         $('#' + k + '-swatch').style.setProperty('--c', hex); $('#' + k + '-hex').textContent = hex;
       });
     }
-    var refreshTimer = 0;
+    var refreshTimer = 0, held = null;
+    function steady(next) {
+      if (mode !== 'cam' || !held) return (held = next);
+      ['skin', 'outfit'].forEach(function (k) {
+        var diff = Math.max.apply(null, next[k].map(function (v, i) { return Math.abs(v - held[k][i]); }));
+        if (diff > 24) held[k] = next[k];
+        else if (diff > 6) held[k] = held[k].map(function (v, i) { return v + (next[k][i] - v) * 0.3; });
+      });
+      return held;
+    }
     function refreshColours() {
       refreshTimer = 0;
       var cam = mode === 'cam' && hasImage && video.videoWidth;
       if (!cam && (!photoActive() || !img.naturalWidth)) return;
-      try { showColours(readBoxes(cam ? capture(video, camMirror) : captureImage())); } catch (err) { /* ignore a failed read, the scan button reports it */ }
+      try { showColours(steady(readBoxes(cam ? capture(video, camMirror) : captureImage()))); } catch (err) { /* ignore a failed read, the scan button reports it */ }
     }
     function scheduleRefresh() { if (!refreshTimer) refreshTimer = window.requestAnimationFrame ? requestAnimationFrame(refreshColours) : setTimeout(refreshColours, 30); }
-    window.addEventListener('resize', function () { if (photoActive()) applyView(); });
+    window.addEventListener('resize', function () { if (viewActive()) applyView(); });
 
     // Draw the photo exactly as the viewer shows it (cover crop + the zoom and move the person chose),
     // so the dashed boxes and the sampled pixels are the same place.
@@ -545,17 +564,16 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       return ctx;
     }
-    // Copy exactly what the viewer shows (object-fit: cover crop, and the mirror flip for the camera)
-    // onto a canvas, so the dashed boxes and the sampled pixels are the same place.
+    // The camera frame exactly as shown: cover crop, zoom, move and mirror. No filters.
     function capture(src, mirrored) {
-      var vw = viewer.clientWidth || 400, vh = viewer.clientHeight || 300;
-      var w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight;
-      var scale = Math.max(vw / w, vh / h), sw = vw / scale, sh = vh / scale, sx = (w - sw) / 2, sy = (h - sh) / 2;
-      var c = $('#processCanvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+      var vw = viewer.clientWidth || 400, vh = viewer.clientHeight || 300, w = src.videoWidth, h = src.videoHeight;
+      var k = Math.max(vw / w, vh / h), c = $('#processCanvas'), ctx = c.getContext('2d', { willReadFrequently: true });
       c.width = 480; c.height = Math.max(2, Math.round(480 * vh / vw));
+      ctx.setTransform(c.width / vw, 0, 0, c.height / vh, 0, 0);
+      ctx.translate(view.x, view.y); ctx.scale(view.z, view.z);
+      if (mirrored) { ctx.translate(vw, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(src, (vw - w * k) / 2, (vh - h * k) / 2, w * k, h * k);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (mirrored) { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
       return ctx;
     }
     // Average colour of a box, ignoring the darkest 20% and brightest 15% of pixels (shadow, hair, shine).
@@ -617,7 +635,9 @@
         e.preventDefault(); hold(k); moveZone(k, zones[k].x + d[0] * 0.02, zones[k].y + d[1] * 0.02);
       });
     });
-    autoBtn.addEventListener('click', function () { locked.skin = locked.outfit = false; autoBtn.hidden = true; });
+    var last = null, still = 0;
+    function unlock() { if (!locked) return; locked.skin = locked.outfit = false; still = 0; last = null; held = null; autoBtn.hidden = true; }
+    autoBtn.addEventListener('click', unlock);
 
     /* ----- face detection: puts SKIN on a cheek and OUTFIT below the chin ----- */
     function loadDetector() {
@@ -634,18 +654,25 @@
       if (!detector || !video.videoWidth || (locked.skin && locked.outfit)) return;
       var found;
       try { found = detector.detectForVideo(video, performance.now()).detections[0]; } catch (e) { return; }
-      if (!found) return;
-      var f = found.boundingBox, vw = viewer.clientWidth, vh = viewer.clientHeight;
+      if (!found) { still = 0; return; }
+      var f = found.boundingBox;
+      still = last && Math.hypot(f.originX - last.originX, f.originY - last.originY) < f.width * 0.08 ? still + 1 : 0;
+      last = f;
+      if (still < 3) return;   // wait until the face holds still
+      var vw = viewer.clientWidth, vh = viewer.clientHeight;
       var s = Math.max(vw / video.videoWidth, vh / video.videoHeight);
       var ox = (vw - video.videoWidth * s) / 2, oy = (vh - video.videoHeight * s) / 2;
       function put(k, px, py) {
         if (locked[k]) return;
         var x = (ox + px * s) / vw;
         if (camMirror) x = 1 - x;
-        moveZone(k, x - zones[k].w / 2, (oy + py * s) / vh - zones[k].h / 2);
+        x = (x * vw * view.z + view.x) / vw;
+        var y = ((oy + py * s) * view.z + view.y) / vh;
+        moveZone(k, x - zones[k].w / 2, y - zones[k].h / 2);
       }
       put('skin', f.originX + f.width * 0.27, f.originY + f.height * 0.62);
       put('outfit', f.originX + f.width * 0.5, f.originY + f.height * 1.75);
+      hold('skin'); hold('outfit');
     }
 
     var scanBtn = $('#scan-btn');
@@ -655,7 +682,7 @@
       var skin, outfit, ctx;
       try {
         ctx = mode === 'cam' ? capture(src, camMirror) : captureImage();
-        var boxes = readBoxes(ctx);
+        var boxes = mode === 'cam' && held ? held : readBoxes(ctx);
         skin = boxes.skin; outfit = boxes.outfit;
       } catch (err) { say('Could not read that image. Try another photo.', 'err'); return; }
       scanBtn.disabled = true;
